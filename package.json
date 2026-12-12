@@ -1,0 +1,24 @@
+{
+  "name": "shrink-to-size",
+  "version": "0.1.0",
+  "description": "Compress an image to an exact byte budget in the browser. No dependencies, no upload.",
+  "type": "module",
+  "main": "shrink.js",
+  "exports": "./shrink.js",
+  "files": [
+    "shrink.js"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "image",
+    "compression",
+    "canvas",
+    "file-size",
+    "upload-limit",
+    "browser",
+    "no-dependencies"
+  ],
+  "license": "MIT"
+}

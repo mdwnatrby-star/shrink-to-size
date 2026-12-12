@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shrink-to-size — compress an image to an exact size</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f6f6f7;
+    color: #16181d;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .lede { margin: 0 0 24px; color: #4b5058; }
+  .drop {
+    display: block;
+    border: 2px dashed #c4c8ce;
+    border-radius: 10px;
+    padding: 28px 20px;
+    text-align: center;
+    background: #fff;
+    cursor: pointer;
+  }
+  .drop.over { border-color: #16181d; background: #f0f1f3; }
+  .drop input { display: block; margin: 12px auto 0; max-width: 100%; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 20px 0 0; }
+  .row label { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: #4b5058; }
+  input[type=number], select {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid #c4c8ce;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+  }
+  input[type=number] { width: 110px; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 8px;
+    background: #16181d;
+    color: #fff;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #status { min-height: 1.5em; margin: 18px 0 0; font-size: 0.95rem; }
+  #status.warn { color: #8a4b00; }
+  #result { margin-top: 20px; padding-top: 20px; border-top: 1px solid #e2e4e8; }
+  #result img { max-width: 100%; max-height: 260px; border-radius: 8px; display: block; margin-bottom: 16px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 18px; font-size: 0.95rem; }
+  dt { color: #4b5058; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #download {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 8px;
+    background: #16181d;
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  footer { margin-top: 32px; font-size: 0.85rem; color: #6b7078; }
+  footer a { color: inherit; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16181d; color: #e9eaec; }
+    .drop, input[type=number], select { background: #1f2228; border-color: #343941; }
+    .drop.over { background: #24282f; border-color: #e9eaec; }
+    .lede, dt, .row label, footer { color: #a4a9b1; }
+    #result { border-color: #2a2e35; }
+    button, #download { background: #e9eaec; color: #16181d; }
+    #status.warn { color: #e0a458; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shrink an image to an exact size</h1>
+  <p class="lede">Type the number a form asked you for. The image is compressed in this page and never leaves your device.</p>
+
+  <label class="drop" id="drop">
+    <span id="dropText">Choose an image, or drop one here</span>
+    <input type="file" id="file" accept="image/*">
+  </label>
+
+  <div class="row">
+    <label>Target size
+      <input type="number" id="target" value="500" min="1" step="1">
+    </label>
+    <label>Unit
+      <select id="unit">
+        <option value="1024">KB</option>
+        <option value="1048576">MB</option>
+      </select>
+    </label>
+    <label>Format
+      <select id="format">
+        <option value="image/jpeg">JPG</option>
+        <option value="image/webp">WebP</option>
+        <option value="image/png">PNG</option>
+      </select>
+    </label>
+    <button id="go" disabled>Compress</button>
+  </div>
+
+  <p id="status" role="status"></p>
+
+  <section id="result" hidden>
+    <img id="preview" alt="Preview of the compressed image">
+    <dl>
+      <dt>Before</dt><dd id="before"></dd>
+      <dt>After</dt><dd id="after"></dd>
+      <dt>Pixels</dt><dd id="pixels"></dd>
+      <dt>Quality</dt><dd id="quality"></dd>
+    </dl>
+    <a id="download" download>Download</a>
+  </section>
+
+  <footer>
+    <a href="https://github.com/mdwnatrby-star/shrink-to-size">Source</a> · MIT · no tracking, no upload
+  </footer>
+</main>
+
+<script type="module">
+  import { shrinkImage, bytesLabel } from './shrink.js';
+
+  const drop = document.getElementById('drop');
+  const dropText = document.getElementById('dropText');
+  const fileInput = document.getElementById('file');
+  const target = document.getElementById('target');
+  const unit = document.getElementById('unit');
+  const format = document.getElementById('format');
+  const go = document.getElementById('go');
+  const status = document.getElementById('status');
+  const resultBox = document.getElementById('result');
+  const preview = document.getElementById('preview');
+  const before = document.getElementById('before');
+  const after = document.getElementById('after');
+  const pixels = document.getElementById('pixels');
+  const quality = document.getElementById('quality');
+  const download = document.getElementById('download');
+
+  let file = null;
+  let objectUrl = null;
+
+  const extension = (type) => ({ 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png' }[type] || 'img');
+
+  function setStatus(text, warn = false) {
+    status.textContent = text;
+    status.className = warn ? 'warn' : '';
+  }
+
+  function pick(next) {
+    if (!next) return;
+    file = next;
+    dropText.textContent = `${file.name} · ${bytesLabel(file.size)}`;
+    go.disabled = false;
+    resultBox.hidden = true;
+    setStatus('');
+  }
+
+  fileInput.addEventListener('change', () => pick(fileInput.files[0]));
+
+  drop.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    drop.classList.add('over');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    drop.classList.remove('over');
+    pick(event.dataTransfer.files[0]);
+  });
+
+  go.addEventListener('click', async () => {
+    if (!file) return;
+    const maxBytes = Math.round(Number(target.value) * Number(unit.value));
+    if (!(maxBytes > 0)) {
+      setStatus('Enter a target size first.', true);
+      return;
+    }
+
+    go.disabled = true;
+    setStatus('Compressing…');
+
+    try {
+      const out = await shrinkImage(file, maxBytes, { type: format.value });
+
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(out.blob);
+      preview.src = objectUrl;
+
+      const name = file.name.replace(/\.[^.]+$/, '');
+      download.href = objectUrl;
+      download.download = `${name}-${Math.round(out.bytes / 1024)}kb.${extension(format.value)}`;
+
+      before.textContent = `${bytesLabel(file.size)} (${file.type || 'unknown type'})`;
+      after.textContent = `${bytesLabel(out.bytes)} · ${out.passthrough ? 'already under the target, untouched' : `${out.attempts} encodes`}`;
+      pixels.textContent = out.width ? `${out.width} × ${out.height}` : 'unchanged';
+      quality.textContent = out.quality === null ? 'n/a' : out.quality.toFixed(2);
+
+      resultBox.hidden = false;
+      setStatus(
+        out.withinBudget
+          ? `Done: ${bytesLabel(out.bytes)} fits under ${bytesLabel(maxBytes)}.`
+          : `Could not reach ${bytesLabel(maxBytes)} at a usable quality. This is the closest: ${bytesLabel(out.bytes)}.`,
+        !out.withinBudget,
+      );
+    } catch (error) {
+      setStatus(error && error.message ? error.message : 'That file could not be compressed.', true);
+    } finally {
+      go.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
