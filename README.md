@@ -52,6 +52,8 @@ The two halves are exported separately if you want to drive your own encoder: `s
 
 ## Demo
 
+This module powers DitchPaid's [live exact-size compressor](https://ditchpaid.blogspot.com/2026/12/compress-image-to-exact-file-size-kb-in.html). See the [tools index](https://ditchpaid.blogspot.com/p/tools.html) for the rest.
+
 Open `index.html` from a local server (`python3 -m http.server`) and drop an image on it.
 
 ## Test
